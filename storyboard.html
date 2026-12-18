@@ -1,0 +1,1178 @@
+<meta charset="utf-8">
+<title>Kauwa Shadow Play Storyboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=block">
+<style>
+  /* layout: a single column of wide panels on narrow screens, two columns from 1100px; captions under each frame */
+  :root {
+    --bg: #1a0d07; --panel: #24130a; --ink: #f4e3c4; --muted: #c7a77c; --lamp: #f0a24a; --rule: #4a2a16;
+    --display: "IM Fell English", Georgia, serif; --body: "Libre Baskerville", Georgia, serif;
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.6; }
+  .wrap { max-width: 1500px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  header { display: grid; gap: 6px; margin-bottom: 28px; }
+  .eyebrow { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--lamp); }
+  h1 { font-family: var(--display); font-weight: 400; font-size: clamp(32px, 5vw, 54px); line-height: 1.05; margin: 0; text-wrap: balance; }
+  .sub { color: var(--muted); max-width: 70ch; margin: 0; }
+  #grid { display: grid; grid-template-columns: 1fr; gap: 28px; }
+  @media (min-width: 1100px) { #grid { grid-template-columns: 1fr 1fr; } }
+  .panel { margin: 0; background: var(--panel); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; min-width: 0; }
+  .panel canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; max-width: 100%; background: #000; }
+  figcaption { padding: 16px 18px 20px; display: grid; gap: 10px; }
+  .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 14px; }
+  .num { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--lamp); }
+  .name { font-family: var(--display); font-size: 26px; line-height: 1.1; }
+  .time { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+  dl { margin: 0; display: grid; grid-template-columns: 9.5em 1fr; gap: 6px 14px; }
+  dt { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
+  dd { margin: 0; min-width: 0; }
+  .screen { font-family: var(--display); font-size: 19px; color: var(--lamp); }
+  .vo { font-style: italic; color: var(--muted); }
+  @media (max-width: 560px) { dl { grid-template-columns: 1fr; } dt { padding-top: 6px; } }
+  section.assumed { margin-top: 40px; border-top: 1px solid var(--rule); padding-top: 22px; }
+  section.assumed h2 { font-family: var(--display); font-weight: 400; font-size: 30px; margin: 0 0 10px; }
+  section.assumed ul { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; max-width: 90ch; }
+</style>
+<div class="wrap">
+  <header>
+    <span class="eyebrow">R16 · Storyboard · Shadow Puppet Theatre · 60.3 s</span>
+    <h1>Kauwa kabhi nahi bhoolta</h1>
+    <p class="sub">Nine key frames, drawn with the same code the animation will use. Times come from the voiceover's word timings; every visual lands on its word (leading it by 0.1 s).</p>
+  </header>
+  <div id="grid"></div>
+  <section class="assumed">
+    <h2>Assumed facts and choices</h2>
+    <ul id="assumed"></ul>
+  </section>
+</div>
+
+<script>
+// Shared helpers + style registry for the style-frame explorations.
+// Every style is a pure function of time: draw(ctx, W, H, t). Same t => same pixels.
+(function () {
+  const STYLES = (window.STYLES = window.STYLES || []);
+  window.registerStyle = (s) => STYLES.push(s);
+
+  const H = (window.H = {});
+
+  // ---------- seeded randomness ----------
+  // H.rng(seed) -> r() in [0,1). Extras: r.range(a,b), r.int(a,b), r.pick(arr), r.gauss(), r.chance(p)
+  H.rng = function (seed = 1) {
+    let a = typeof seed === 'string' ? hashStr(seed) : (seed >>> 0) || 1;
+    const r = function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    r.range = (lo, hi) => lo + r() * (hi - lo);
+    r.int = (lo, hi) => Math.floor(lo + r() * (hi - lo + 1));
+    r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+    r.chance = (p) => r() < p;
+    r.gauss = () => { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    return r;
+  };
+  function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  // ---------- gradient noise ----------
+  // H.makeNoise(seed) -> { n2(x,y), n3(x,y,z), fbm2(x,y,oct), fbm3(x,y,z,oct) }  (outputs roughly -1..1)
+  H.makeNoise = function (seed = 1) {
+    const r = H.rng(seed), p = new Uint8Array(512), perm = [...Array(256).keys()];
+    for (let i = 255; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+    for (let i = 0; i < 512; i++) p[i] = perm[i & 255];
+    const fade = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const g3 = (h, x, y, z) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : h === 12 || h === 14 ? x : z; return ((h & 1) ? -u : u) + ((h & 2) ? -v : v); };
+    function n3(x, y, z) {
+      const X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+      x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+      const u = fade(x), v = fade(y), w = fade(z);
+      const A = p[X] + Y, AA = p[A] + Z, AB = p[A + 1] + Z, B = p[X + 1] + Y, BA = p[B] + Z, BB = p[B + 1] + Z;
+      return lerp(lerp(lerp(g3(p[AA], x, y, z), g3(p[BA], x - 1, y, z), u), lerp(g3(p[AB], x, y - 1, z), g3(p[BB], x - 1, y - 1, z), u), v),
+        lerp(lerp(g3(p[AA + 1], x, y, z - 1), g3(p[BA + 1], x - 1, y, z - 1), u), lerp(g3(p[AB + 1], x, y - 1, z - 1), g3(p[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+    }
+    const n2 = (x, y) => n3(x, y, 0.5);
+    const fbm3 = (x, y, z, oct = 4) => { let s = 0, a = 0.5, f = 1, norm = 0; for (let i = 0; i < oct; i++) { s += a * n3(x * f, y * f, z * f); norm += a; a *= 0.5; f *= 2; } return s / norm; };
+    const fbm2 = (x, y, oct = 4) => fbm3(x, y, 0.5, oct);
+    return { n2, n3, fbm2, fbm3 };
+  };
+
+  // ---------- math ----------
+  H.lerp = (a, b, t) => a + (b - a) * t;
+  H.clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
+  H.map = (v, a, b, c, d) => c + ((v - a) / (b - a)) * (d - c);
+  H.smooth = (e0, e1, x) => { const t = H.clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+  H.ease = {
+    inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    out: (t) => 1 - Math.pow(1 - t, 3),
+    in: (t) => t * t * t,
+    back: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+  };
+
+  // ---------- color ----------
+  H.hex = (h) => { h = h.replace('#', ''); if (h.length === 3) h = h.split('').map((c) => c + c).join(''); const n = parseInt(h, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  H.rgba = (hexOrArr, a = 1) => { const [r, g, b] = Array.isArray(hexOrArr) ? hexOrArr : H.hex(hexOrArr); return `rgba(${r | 0},${g | 0},${b | 0},${a})`; };
+  H.mix = (c1, c2, t) => { const a = Array.isArray(c1) ? c1 : H.hex(c1), b = Array.isArray(c2) ? c2 : H.hex(c2); return [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t); };
+
+  // ---------- canvas utilities ----------
+  // Offscreen canvas of the same logical size (use for layers, masks, compositing).
+  H.layer = (W, H_, ) => { const c = document.createElement('canvas'); c.width = W; c.height = H_; return c; };
+  // Monochrome grain / film noise over the whole canvas. amount ~ 0.03-0.15
+  H.grain = function (ctx, W, Hh, amount = 0.08, seed = 7, mono = true) {
+    const img = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height), d = img.data, r = H.rng(seed), k = amount * 255;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (r() - 0.5) * k;
+      if (mono) { d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+      else { d[i] += (r() - 0.5) * k; d[i + 1] += (r() - 0.5) * k; d[i + 2] += (r() - 0.5) * k; }
+    }
+    ctx.putImageData(img, 0, 0);
+  };
+  // Paper-ish texture tile: fills with base color + fibrous noise (cheap; drawn into ctx).
+  H.paper = function (ctx, W, Hh, base = '#f3ecdc', seed = 3, strength = 0.06) {
+    ctx.save(); ctx.fillStyle = base; ctx.fillRect(0, 0, W, Hh);
+    const nz = H.makeNoise(seed), cell = 4, [br, bg, bb] = H.hex(base);
+    for (let y = 0; y < Hh; y += cell) for (let x = 0; x < W; x += cell) {
+      const v = nz.fbm2(x * 0.01, y * 0.01, 3) * 0.6 + nz.n2(x * 0.15, y * 0.04) * 0.4;
+      const s = 1 + v * strength * 2;
+      ctx.fillStyle = `rgb(${br * s | 0},${bg * s | 0},${bb * s | 0})`; ctx.fillRect(x, y, cell, cell);
+    }
+    ctx.restore();
+  };
+  // Vignette
+  H.vignette = function (ctx, W, Hh, strength = 0.5, color = '0,0,0') {
+    const g = ctx.createRadialGradient(W / 2, Hh / 2, Math.min(W, Hh) * 0.3, W / 2, Hh / 2, Math.hypot(W, Hh) * 0.6);
+    g.addColorStop(0, `rgba(${color},0)`); g.addColorStop(1, `rgba(${color},${strength})`);
+    ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, 0, W, Hh); ctx.restore();
+  };
+
+  // ---------- rendering entry ----------
+  // Renders style into canvas at logical 1280x720 (canvas can be any pixel size; it is scaled).
+  H.W = 1280; H.H = 720;
+  H.loadFonts = async function (style) {
+    const specs = style.fonts || [];
+    try { const sample = 'AaZz09' + (window.FONT_SAMPLE || '');
+      await Promise.all(specs.map((f) => document.fonts.load(f, sample))); await document.fonts.ready; } catch (e) { /* render anyway */ }
+  };
+  H.render = function (style, canvas, t) {
+    const ctx = canvas.getContext('2d', { willReadFrequently: !!style.readsPixels });
+    const sx = canvas.width / H.W, sy = canvas.height / H.H;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save(); ctx.scale(sx, sy);
+    style.draw(ctx, H.W, H.H, t == null ? style.frameT || 0 : t);
+    ctx.restore();
+  };
+})();
+
+</script>
+<script>
+(function () {
+  // ---------- Shadow Puppet Theatre (reference helpers, unchanged) ----------
+  // Black cut-out puppets with punched cut-work, pinned joints and rods, pressed against a backlit cloth screen.
+  // Pipeline per frame: lamp light on the cloth -> coloured gels (multiply) -> silhouettes (each puppet is drawn on
+  // its own scratch layer, holes punched with destination-out, then laid on the shadow layer, blurred if it is held
+  // away from the screen) -> cloth weave, light diffusion, grain.
+  const INK = 'rgb(20,8,4)';
+  const FF = '"IM Fell English"';
+  const NF = '"Libre Baskerville"'; // lining figures for the counters
+  const TAU = Math.PI * 2;
+  const NZ = H.makeNoise(4242);
+  const sm = H.smooth, cl = H.clamp, lerp = H.lerp, EO = H.ease.out, EIO = H.ease.inOut;
+  const LAY = {};
+  function lay(name, w, h) {
+    let c = LAY[name];
+    if (!c) c = LAY[name] = H.layer(w, h);
+    const x = c.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.filter = 'none';
+    x.clearRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  // ---------- small drawing helpers ----------
+  function cut(p, fn) { p.save(); p.globalCompositeOperation = 'destination-out'; p.fillStyle = '#000'; p.strokeStyle = '#000'; fn(); p.restore(); }
+  function dot(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+  // teardrop: round end at (x,y), point at distance len along angle a
+  function tear(c, x, y, len, w, a) {
+    c.save(); c.translate(x, y); c.rotate(a);
+    c.beginPath(); c.moveTo(0, -w / 2); c.quadraticCurveTo(len * 0.55, -w * 0.45, len, 0); c.quadraticCurveTo(len * 0.55, w * 0.45, 0, w / 2);
+    c.arc(0, 0, w / 2, Math.PI / 2, Math.PI * 1.5); c.fill(); c.restore();
+  }
+  // a pivot pin: a punched ring around a rivet head
+  function pin(p, x, y, r) { r = r || 8; cut(p, () => dot(p, x, y, r)); p.fillStyle = INK; dot(p, x, y, r * 0.55); }
+  const both = (cs, fn) => cs.forEach(fn);
+  const wpt = (p, x, y) => { const q = p.getTransform().transformPoint(new DOMPoint(x, y)); return [q.x, q.y]; };
+  // a cubic bezier point / tangent
+  const bz = (P, u) => { const v = 1 - u; return [v * v * v * P[0][0] + 3 * v * v * u * P[1][0] + 3 * v * u * u * P[2][0] + u * u * u * P[3][0], v * v * v * P[0][1] + 3 * v * v * u * P[1][1] + 3 * v * u * u * P[2][1] + u * u * u * P[3][1]]; };
+  const bzA = (P, u) => { const a = bz(P, Math.max(0, u - 0.01)), b = bz(P, Math.min(1, u + 0.01)); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  const swing = (t, t0, amp, k, w) => (t > t0 ? amp * Math.exp(-(t - t0) * k) * Math.sin((t - t0) * w) : 0);
+  const blinkAt = (t, list) => list.reduce((m, b) => Math.max(m, 1 - Math.abs((t - b) / 0.08)), 0);
+
+  // ---------- frame lifecycle ----------
+  function begin(W, Hh) { return { W, Hh, S: lay('S', W, Hh), G: lay('G', W, Hh), rods: [] }; }
+  // draw one puppet: fn(p, g, rods) on a fresh scratch layer, then lay it on the shadow layer
+  function pup(st, o, fn) {
+    const P = lay('P', st.W, st.Hh), p = P.getContext('2d'), g = st.G.getContext('2d');
+    p.fillStyle = INK; p.strokeStyle = INK;
+    g.save(); fn(p, g, st.rods); g.restore();
+    const s = st.S.getContext('2d');
+    s.save(); s.globalAlpha = o.alpha == null ? 1 : o.alpha; if (o.blur) s.filter = `blur(${o.blur}px)`; s.drawImage(P, 0, 0); s.restore();
+  }
+  const STOPS = [[0, [255, 232, 168]], [0.16, [255, 200, 104]], [0.42, [238, 132, 46]], [0.68, [168, 60, 20]], [0.88, [84, 24, 9]], [1, [38, 10, 4]]];
+  function lamp(ctx, W, Hh, t, b, flare) {
+    const f = 1 + 0.045 * NZ.n2(t * 6.1, 0.3) + 0.025 * NZ.n2(t * 17.3, 2.2);
+    const B = Math.max(0, b * f);
+    const cx = 640 + NZ.n2(t * 0.9, 5) * 12, cy = 320 + NZ.n2(7, t * 0.8) * 9;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, Hh);
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 860 + (flare || 0) * 200);
+    STOPS.forEach(([o, c]) => g.addColorStop(o, H.rgba(c.map((v) => Math.min(255, v * B + (255 - v) * (flare || 0) * 0.7)), 1)));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, Hh);
+  }
+  function weave(W, Hh) {
+    if (LAY._weave) return LAY._weave;
+    const c = H.layer(W, Hh), x = c.getContext('2d'), img = x.createImageData(W, Hh), d = img.data, r = H.rng(77);
+    const row = Float32Array.from({ length: Hh }, () => 0.6 + r() * 0.8), col = Float32Array.from({ length: W }, () => 0.6 + r() * 0.8);
+    for (let y = 0; y < Hh; y++) for (let X = 0; X < W; X++) {
+      const i = (y * W + X) * 4;
+      const th = (y % 3 === 0 ? 1 : y % 3 === 1 ? 0.35 : 0) * row[y] * (0.7 + 0.3 * Math.sin(X * 0.05 + row[y] * 9));
+      const tv = (X % 3 === 0 ? 1 : X % 3 === 1 ? 0.3 : 0) * col[X] * (0.7 + 0.3 * Math.sin(y * 0.043 + col[X] * 7));
+      const v = 255 * (1 - 0.075 * th - 0.06 * tv);
+      d[i] = v; d[i + 1] = v * 0.985; d[i + 2] = v * 0.97; d[i + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+    // soft folds and slubs of the cloth (low-res, scaled up)
+    const f = H.layer(160, 90), fx = f.getContext('2d'), fi = fx.createImageData(160, 90);
+    for (let y = 0; y < 90; y++) for (let X = 0; X < 160; X++) {
+      const v = 255 * (1 - 0.07 * (0.5 + 0.5 * NZ.fbm2(X * 0.05, y * 0.012, 3)) - 0.03 * (0.5 + 0.5 * NZ.n2(X * 0.4, y * 0.2)));
+      const i = (y * 160 + X) * 4; fi.data[i] = fi.data[i + 1] = fi.data[i + 2] = v; fi.data[i + 3] = 255;
+    }
+    fx.putImageData(fi, 0, 0);
+    x.globalCompositeOperation = 'multiply'; x.imageSmoothingEnabled = true; x.drawImage(f, 0, 0, W, Hh);
+    // a vertical seam in the cloth
+    x.globalCompositeOperation = 'multiply'; x.fillStyle = 'rgba(200,190,180,1)'; x.fillRect(214, 0, 2, Hh); x.fillStyle = 'rgba(232,226,220,1)'; x.fillRect(211, 0, 7, Hh);
+    LAY._weave = c; return c;
+  }
+  function grainTile(k) {
+    const key = '_grain' + k;
+    if (LAY[key]) return LAY[key];
+    const c = H.layer(256, 256), x = c.getContext('2d'), img = x.createImageData(256, 256), r = H.rng(900 + k);
+    for (let i = 0; i < img.data.length; i += 4) { const w = r() < 0.5 ? 0 : 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = w; img.data[i + 3] = r() * 26; }
+    x.putImageData(img, 0, 0); LAY[key] = c; return c;
+  }
+  function end(ctx, st, t) {
+    const { W, Hh } = st;
+    // rods: thin sticks running down out of frame to the puppeteers, a little off the screen so a little soft
+    if (st.rods.length) {
+      const R = lay('R', W, Hh), r = R.getContext('2d');
+      r.strokeStyle = INK; r.lineCap = 'round';
+      st.rods.forEach(([x, y, w, a]) => { r.globalAlpha = a == null ? 1 : a; r.lineWidth = w || 3.2; r.beginPath(); r.moveTo(x, y); r.lineTo(x + (x - 640) * 0.14 + 18, Hh + 40); r.stroke(); dot(r, x, y, (w || 3.2) * 1.2); });
+      r.globalAlpha = 1;
+      const s = st.S.getContext('2d'); s.save(); s.filter = 'blur(1.3px)'; s.globalAlpha = 0.9; s.drawImage(R, 0, 0); s.restore();
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(st.G, 0, 0); ctx.restore();
+    ctx.save(); ctx.filter = 'blur(0.7px)'; ctx.globalAlpha = 0.97; ctx.drawImage(st.S, 0, 0); ctx.restore();
+    // the cloth
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(weave(W, Hh), 0, 0); ctx.restore();
+    // light diffusing through the cloth: glow bleeding into the shadows and around the punched holes
+    const hl = lay('half', W / 4, Hh / 4), hx = hl.getContext('2d');
+    hx.filter = 'blur(5px)'; hx.drawImage(ctx.canvas, 0, 0, W / 4, Hh / 4);
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.13; ctx.drawImage(hl, 0, 0, W, Hh); ctx.restore();
+    // grain, shifted at 12 fps
+    const fr = Math.floor(t * 12), gt = grainTile(fr % 3), gr = H.rng(fr + 5);
+    ctx.save(); ctx.fillStyle = ctx.createPattern(gt, 'repeat'); ctx.translate(-gr() * 256, -gr() * 256); ctx.fillRect(0, 0, W + 256, Hh + 256); ctx.restore();
+    H.vignette(ctx, W, Hh, 0.38, '20,5,2');
+  }
+
+  // ---------- stage furniture (cached) ----------
+  function valance(W) {
+    if (LAY._val) return LAY._val;
+    const c = H.layer(W, 80), p = c.getContext('2d');
+    p.fillStyle = INK; p.fillRect(0, 0, W, 14);
+    for (let x = -16; x < W + 32; x += 32) { p.beginPath(); p.arc(x + 16, 13, 16, 0, Math.PI); p.fill(); }
+    for (let x = 32; x < W; x += 64) { p.fillRect(x - 1, 20, 2, 22); tear(p, x, 40, 18, 9, Math.PI / 2); dot(p, x, 40, 5); }
+    cut(p, () => { for (let x = 8; x < W; x += 12) dot(p, x, 6, 1.8); for (let x = -16; x < W + 32; x += 32) { dot(p, x + 16, 20, 3.2); tear(p, x + 10, 17, 7, 3.4, 2.4); tear(p, x + 22, 17, 7, 3.4, 0.74); } });
+    LAY._val = c; return c;
+  }
+  function ground(W) {
+    if (LAY._gnd) return LAY._gnd;
+    const c = H.layer(W, 110), p = c.getContext('2d'), r = H.rng(31);
+    p.fillStyle = INK; p.strokeStyle = INK; p.fillRect(0, 96, W, 14);
+    // filigree grass: thin curved blades
+    for (let x = -10; x < W + 10; x += 5 + r() * 6) {
+      const h = 14 + r() * 34 * (0.6 + 0.4 * Math.sin(x * 0.013) ** 2), lean = (r() - 0.5) * 22, w = 2 + r() * 2.5;
+      p.beginPath(); p.moveTo(x - w, 100); p.quadraticCurveTo(x + lean * 0.3, 100 - h * 0.6, x + lean, 100 - h); p.quadraticCurveTo(x + lean * 0.3 + w * 0.6, 100 - h * 0.55, x + w, 100); p.fill();
+    }
+    // curls, ferns, little flowers
+    p.lineCap = 'round';
+    for (let x = 60; x < W; x += 150 + r() * 90) {
+      const dir = r() < 0.5 ? -1 : 1, h = 40 + r() * 26;
+      p.lineWidth = 3; p.beginPath(); p.moveTo(x, 100); p.quadraticCurveTo(x + dir * 6, 100 - h * 0.6, x + dir * 2, 100 - h);
+      for (let a = 0; a < 5.5; a += 0.3) { const rr = 10 * (1 - a / 6.2); p.lineTo(x + dir * (2 + 10 - Math.cos(a) * rr), 100 - h - Math.sin(a) * rr * dir * dir); }
+      p.stroke();
+      for (let k = 1; k < 4; k++) tear(p, x + dir * 3, 100 - h * k / 4.2, 14, 6, dir > 0 ? -0.5 : Math.PI + 0.5);
+    }
+    for (let x = 140; x < W; x += 260 + r() * 120) {
+      const h = 50 + r() * 20; p.lineWidth = 2; p.beginPath(); p.moveTo(x, 100); p.quadraticCurveTo(x + 8, 100 - h / 2, x + 3, 100 - h); p.stroke();
+      for (let k = 0; k < 6; k++) tear(p, x + 3, 100 - h, 11, 6, k * TAU / 6);
+      cut(p, () => dot(p, x + 3, 100 - h, 2.4));
+    }
+    LAY._gnd = c; return c;
+  }
+  // a fern frond cut from hide (local coords: base at 0,0, growing up)
+  function fernShape(p) {
+    p.fillStyle = INK; p.strokeStyle = INK; p.lineWidth = 10; p.lineCap = 'round';
+    p.beginPath(); p.moveTo(0, 0); p.quadraticCurveTo(40, -200, 10, -360); p.stroke();
+    for (let k = 1; k < 13; k++) { const q = k / 13, y = -q * 340, x = 40 * Math.sin(q * 2.4) - 4; tear(p, x, y, 110 * (1 - q * 0.6), 34 * (1 - q * 0.5), 0.2 - q * 0.3); tear(p, x, y, 90 * (1 - q * 0.6), 30 * (1 - q * 0.5), Math.PI - 0.4 + q * 0.2); }
+  }
+  // explainer depth cue: the same fern held right up by the lamp, so its shadow is huge and very soft.
+  // The blurred sprite is cached once; per frame it is only rotated (sway) and laid on the shadow layer.
+  const FERN_OX = 170, FERN_OY = 440;
+  function nearFern(st, t, side, a) {
+    if (!LAY._fern) {
+      const c = H.layer(380, 520), x = c.getContext('2d');
+      const raw = H.layer(380, 520), rx = raw.getContext('2d'); rx.translate(FERN_OX, FERN_OY); fernShape(rx);
+      x.filter = 'blur(7px)'; x.drawImage(raw, 0, 0); LAY._fern = c;
+    }
+    const s = st.S.getContext('2d');
+    s.save(); s.globalAlpha = a;
+    if (side > 0) { s.translate(st.W, 0); s.scale(-1, 1); }
+    s.translate(-30, 770); s.rotate(0.5 + Math.sin(t * 0.8) * 0.03); s.scale(1.08, 1.08);
+    s.drawImage(LAY._fern, -FERN_OX, -FERN_OY);
+    s.restore();
+  }
+  function stage(st, t) {
+    const s = st.S.getContext('2d');
+    s.drawImage(valance(st.W), 0, 0);
+    s.drawImage(ground(st.W), 0, st.Hh - 110);
+  }
+
+  // a hanging tag with cut-out letters. o: x,y (hang pin) rot flip w h text size badge('x'|'v') badgeS
+  function tag(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.rotate(o.rot || 0); });
+    p.fillStyle = INK; p.strokeStyle = INK; p.lineWidth = 2;
+    p.beginPath(); p.moveTo(0, 0); p.lineTo(0, 30); p.stroke(); dot(p, 0, 0, 4);
+    both([p, g], (c) => { c.translate(0, 30 + o.h / 2); c.scale(o.flip == null ? 1 : o.flip, 1); });
+    const w = o.w, h = o.h;
+    p.beginPath(); p.roundRect(-w / 2, -h / 2, w, h, 12); p.fill();
+    for (let x = -w / 2 + 10; x <= w / 2 - 10; x += 14) { dot(p, x, -h / 2, 4.5); dot(p, x, h / 2, 4.5); }
+    cut(p, () => {
+      p.lineWidth = 2.4; p.beginPath(); p.roundRect(-w / 2 + 8, -h / 2 + 8, w - 16, h - 16, 7); p.stroke();
+      p.font = `italic 400 ${o.size}px ${FF}`; p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(o.text, o.tx || 0, 3);
+    });
+    if (o.badge && o.badgeS > 0.01) badge(p, g, { x: w / 2 - 38, y: 0, s: o.badgeS, ok: o.badge === 'v' });
+    both([p, g], (c) => c.restore());
+  }
+  function badge(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale(o.s, o.s); });
+    p.fillStyle = INK; dot(p, 0, 0, 40);
+    for (let k = 0; k < 12; k++) dot(p, Math.cos(k * TAU / 12) * 40, Math.sin(k * TAU / 12) * 40, 7);
+    cut(p, () => dot(p, 0, 0, 31));
+    g.fillStyle = o.ok ? 'rgb(110,220,120)' : 'rgb(240,60,46)'; dot(g, 0, 0, 33);
+    p.strokeStyle = INK; p.lineCap = 'round'; p.lineWidth = 11; p.beginPath();
+    if (o.ok) { p.moveTo(-16, 1); p.lineTo(-4, 14); p.lineTo(18, -14); } else { p.moveTo(-14, -14); p.lineTo(14, 14); p.moveTo(14, -14); p.lineTo(-14, 14); }
+    p.stroke();
+    both([p, g], (c) => c.restore());
+  }
+  // small label plaque with cut letters, hung on a string of length `hang` (0 = sits)
+  function plaque(p, o) {
+    p.save(); p.translate(o.x, o.y); p.rotate(o.rot || 0);
+    p.font = `italic 400 ${o.size}px ${FF}`;
+    const tw = p.measureText(o.text).width, w = tw + o.size * 1.1, h = o.size * 1.5;
+    p.fillStyle = INK; p.strokeStyle = INK;
+    if (o.hang) { p.lineWidth = 2; p.beginPath(); p.moveTo(0, -h / 2); p.lineTo(0, -h / 2 - o.hang); p.stroke(); }
+    p.beginPath(); p.roundRect(-w / 2, -h / 2, w, h, h * 0.28); p.fill();
+    dot(p, -w / 2 - 4, 0, h * 0.24); dot(p, w / 2 + 4, 0, h * 0.24);
+    cut(p, () => {
+      p.lineWidth = 2; p.beginPath(); p.roundRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, h * 0.2); p.stroke();
+      dot(p, -w / 2 - 4, 0, h * 0.09); dot(p, w / 2 + 4, 0, h * 0.09);
+      p.textAlign = 'center'; p.textBaseline = 'middle'; p.fillText(o.text, 0, 2);
+    });
+    p.restore();
+  }
+  // a growing vine-arrow (cut from one strip of hide): P = cubic bezier, prog 0..1
+  function vine(p, P, prog, w) {
+    if (prog <= 0.001) return;
+    w = w || 7; p.fillStyle = INK; p.strokeStyle = INK; p.lineCap = 'round'; p.lineJoin = 'round';
+    const N = 60, n = Math.max(2, Math.ceil(N * prog));
+    p.lineWidth = w; p.beginPath();
+    for (let i = 0; i <= n; i++) { const q = bz(P, Math.min(prog, i / N)); if (i === 0) p.moveTo(q[0], q[1]); else p.lineTo(q[0], q[1]); }
+    p.stroke();
+    // start curl
+    const s0 = bz(P, 0), a0 = bzA(P, 0);
+    p.lineWidth = 3.5; p.beginPath();
+    for (let a = 0; a < 5.2; a += 0.25) { const r = 16 * (1 - a / 6), aa = a0 + Math.PI + a; p.lineTo(s0[0] + Math.cos(a0 + Math.PI) * 4 + Math.cos(aa) * r - Math.cos(a0 + Math.PI) * 16, s0[1] + Math.sin(a0 + Math.PI) * 4 + Math.sin(aa) * r - Math.sin(a0 + Math.PI) * 16); }
+    p.stroke();
+    // leaves
+    [0.18, 0.34, 0.5, 0.66, 0.8].forEach((u, i) => {
+      if (u > prog - 0.06) return;
+      const q = bz(P, u), a = bzA(P, u) + (i % 2 ? 1 : -1) * 0.9, gr = Math.min(1, (prog - u) / 0.12);
+      tear(p, q[0], q[1], 26 * gr, 11 * gr, a);
+      cut(p, () => { p.lineWidth = 1.4; p.beginPath(); p.moveTo(q[0] + Math.cos(a) * 5, q[1] + Math.sin(a) * 5); p.lineTo(q[0] + Math.cos(a) * 20 * gr, q[1] + Math.sin(a) * 20 * gr); p.stroke(); });
+    });
+    // spade arrowhead
+    const e = bz(P, prog), ea = bzA(P, prog);
+    p.save(); p.translate(e[0], e[1]); p.rotate(ea);
+    p.beginPath(); p.moveTo(30, 0); p.quadraticCurveTo(8, -6, -4, -19); p.quadraticCurveTo(2, -6, -6, 0); p.quadraticCurveTo(2, 6, -4, 19); p.quadraticCurveTo(8, 6, 30, 0); p.fill();
+    cut(p, () => dot(p, 6, 0, 3.2));
+    p.restore();
+  }
+  // hanging intertitle card with cut-out lettering. o: x,y centre, w,h, s, rot (about the top), lines [{text,size,y,italic,arrow}]
+  function titleCard(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y - o.h / 2 * o.s); c.rotate(o.rot || 0); c.scale(o.s, o.s); c.translate(0, o.h / 2); });
+    const w = o.w, h = o.h;
+    p.fillStyle = INK; p.strokeStyle = INK; p.lineWidth = 2.4;
+    p.beginPath(); p.moveTo(-w * 0.32, -h / 2); p.lineTo(-w * 0.32, -h / 2 - 900); p.moveTo(w * 0.32, -h / 2); p.lineTo(w * 0.32, -h / 2 - 900); p.stroke();
+    p.beginPath(); p.roundRect(-w / 2, -h / 2, w, h, 14); p.fill();
+    for (let x = -w / 2 + 12; x <= w / 2 - 12; x += 16) { dot(p, x, -h / 2, 6); dot(p, x, h / 2, 6); }
+    for (const sx of [-1, 1]) { p.beginPath(); p.arc(sx * w / 2, 0, h * 0.22, -Math.PI / 2, Math.PI / 2, sx < 0); p.fill(); }
+    cut(p, () => {
+      p.lineWidth = 3; p.beginPath(); p.roundRect(-w / 2 + 14, -h / 2 + 14, w - 28, h - 28, 8); p.stroke();
+      for (let x = -w / 2 + 34; x <= w / 2 - 34; x += 11) { dot(p, x, -h / 2 + 24, 1.8); dot(p, x, h / 2 - 24, 1.8); }
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const cx = sx * (w / 2 - 34), cy = sy * (h / 2 - 34);
+        dot(p, cx, cy, 4);
+        [0, 1, 2].forEach((k) => tear(p, cx, cy, 14, 6, Math.atan2(-sy, -sx) + (k - 1) * 0.7 + Math.PI));
+      }
+      for (const sx of [-1, 1]) { dot(p, sx * (w / 2 + h * 0.1), 0, h * 0.07); }
+      o.lines.forEach((L) => {
+        p.font = `${L.italic ? 'italic ' : ''}400 ${L.size}px ${FF}`; p.textAlign = 'center'; p.textBaseline = 'alphabetic';
+        if (L.arrow) {
+          const tw = p.measureText(L.text).width, aw = L.size * 1.2, gap = L.size * 0.3, x0 = -(tw + aw + gap) / 2, ay = L.y - L.size * 0.3;
+          p.fillText(L.text, x0 + aw + gap + tw / 2, L.y);
+          p.fillRect(x0, ay - 3.5, aw - 16, 7);
+          p.beginPath(); p.moveTo(x0 + aw, ay); p.lineTo(x0 + aw - 24, ay - 15); p.lineTo(x0 + aw - 24, ay + 15); p.closePath(); p.fill();
+          dot(p, x0, ay, 7);
+        } else p.fillText(L.text, 0, L.y);
+      });
+    });
+    both([p, g], (c) => c.restore());
+  }
+  function star(p, x, y, r) { p.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.42 : r, a = i * TAU / 10 - Math.PI / 2; p.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } p.fill(); }
+  function curtains(p, W, Hh, cover, t) {
+    const e = cover * (W / 2 + 40);
+    for (const sd of [-1, 1]) {
+      const wave = (y) => Math.sin(y * 0.018 + t * 2 + sd) * 10 + Math.sin(y * 0.05) * 4;
+      const inner = (y) => (sd < 0 ? e - 40 + wave(y) : W - e + 40 + wave(y));
+      const outer = sd < 0 ? -60 : W + 60;
+      p.fillStyle = INK; p.beginPath(); p.moveTo(outer, -10);
+      for (let y = -10; y <= Hh + 10; y += 20) p.lineTo(inner(y), y);
+      p.lineTo(outer, Hh + 10); p.closePath(); p.fill();
+      for (let y = 30; y < Hh; y += 24) { tear(p, inner(y), y, 18, 9, sd < 0 ? 0 : Math.PI); }
+      cut(p, () => {
+        for (let k = 1; k < 9; k++) {
+          const x = sd < 0 ? inner(0) - k * 70 : inner(0) + k * 70;
+          for (let y = 50; y < Hh - 20; y += 22) { const xx = x + wave(y) * 0.6 + Math.sin(y * 0.03 + k) * 6; p.save(); p.translate(xx, y); p.rotate(Math.PI / 4); p.fillRect(-3.4, -3.4, 6.8, 6.8); p.restore(); }
+        }
+        for (let y = 40; y < Hh - 20; y += 18) dot(p, inner(y) - sd * 18, y, 3);
+      });
+    }
+  }
+
+  // ---------- KrishiMitra: Shadow Puppet Theatre (55.0 s, synced to voiceover) ----------
+  const WT = {
+    intro: 0.0,
+    animals: 4.0,
+    storm: 7.0,
+    confused: 10.0,
+    cheap: 13.0,
+    logoIntro: 16.0,
+    camDetect: 20.0,
+    weather: 26.0,
+    chatbot: 30.0,
+    calendar: 36.0,
+    market: 42.0,
+    buyers: 47.0,
+    finale: 51.0,
+  };
+  const DURATION = 55.0;
+  const LEAD = 0.06;
+  const at = (k) => WT[k] - LEAD;
+
+  // Scene transitions matching the voiceover table
+  const SC = {
+    animalsRain: 4.0,
+    confusedCheap: 10.0,
+    logoIntro: 16.0,
+    featCam: 20.0,
+    featWeather: 26.0,
+    featAI: 30.0,
+    featCal: 36.0,
+    featMarket: 42.0,
+    finale: 51.0,
+  };
+
+  const BEATS = [
+    { n: 1, name: 'Farmer in Field', t0: 0, t1: 4.0, vo: "A farmer's life is never easy...", screen: 'FARMER IN FIELD' },
+    { n: 2, name: 'Animals & Heavy Rain', t0: 4.0, t1: 10.0, vo: 'Sometimes, animals enter the fields. Sometimes, heavy rainfall becomes a serious problem.', screen: 'ANIMALS & STORM' },
+    { n: 3, name: 'Confusion & Low Price', t0: 10.0, t1: 16.0, vo: 'Sometimes, farmers lack the right information. And even after all their hard work, they struggle to get a fair price for their crops.', screen: '? · ₹ LOW OFFER ❌' },
+    { n: 4, name: 'KrishiMitra Introduction', t0: 16.0, t1: 20.0, vo: 'But now, every farmer has a smart companion — KrishiMitra!', screen: 'KrishiMitra' },
+    { n: 5, name: 'AI Animal Detection', t0: 20.0, t1: 26.0, vo: 'AI-powered animal detection and instant alerts help protect crops.', screen: 'SECURITY ALERT' },
+    { n: 6, name: 'Weather Alerts', t0: 26.0, t1: 30.0, vo: 'Weather alerts help farmers prepare for heavy rainfall.', screen: 'HEAVY RAIN' },
+    { n: 7, name: 'AI Farming Chatbot', t0: 30.0, t1: 36.0, vo: 'The AI farming chatbot provides agricultural information and guidance about government schemes.', screen: 'KrishiMitra AI' },
+    { n: 8, name: 'Month-wise Crop Planner', t0: 36.0, t1: 42.0, vo: 'Month-wise crop recommendations help farmers plan their cultivation.', screen: 'OCT · WHEAT · 95 DAYS' },
+    { n: 9, name: 'Farmer Marketplace', t0: 42.0, t1: 51.0, vo: 'And with the Farmer Marketplace, farmers can set their own expected prices and connect with potential buyers.', screen: 'MARKETPLACE · BUYERS ✓' },
+    { n: 10, name: 'Logo & Tagline Finale', t0: 51.0, t1: DURATION, vo: 'KrishiMitra — Technology That Stands With Farmers!', screen: 'KrishiMitra – Technology That Stands With Farmers.' },
+  ];
+
+  const RED = 'rgb(240,60,46)', GOLD = 'rgb(255,214,96)', GREEN = 'rgb(110,220,120)', SKY = 'rgb(130,195,230)', TEAL = 'rgb(90,210,190)';
+  const pop = (t, t0, d) => H.ease.back(cl((t - t0) / (d || 0.24)));
+  const dip = (t, c) => Math.sin(Math.PI * cl((t - (c - 0.24)) / 0.48));
+
+  // ---------- Consistent Main Character: Middle-aged Indian Farmer ----------
+  function farmer(p, g, o, rods) {
+    const d = o.dir == null ? 1 : o.dir;
+    const sitY = o.sit ? 52 * o.sit : 0;
+    both([p, g], (c) => {
+      c.save();
+      c.translate(o.x, o.y + sitY);
+      c.scale((o.s || 1) * d, o.s || 1);
+      if (o.lean) c.rotate(o.lean);
+    });
+    p.fillStyle = INK; p.strokeStyle = INK;
+
+    const wk = o.walk || 0;
+    if (o.sit > 0.5) {
+      p.beginPath();
+      p.moveTo(-28, -110); p.quadraticCurveTo(38, -115, 68, -75);
+      p.quadraticCurveTo(85, -35, 40, -18); p.lineTo(-34, -18); p.closePath();
+      p.fill();
+      cut(p, () => {
+        p.lineWidth = 2.6; p.beginPath();
+        p.moveTo(-12, -98); p.quadraticCurveTo(22, -70, 50, -35);
+        p.moveTo(-22, -74); p.quadraticCurveTo(10, -52, 24, -24);
+        p.stroke();
+      });
+    } else {
+      for (const side of [-1, 1]) {
+        const sw = Math.sin(wk + (side > 0 ? 0 : Math.PI)) * 18 * (o.walkAmp || 0);
+        p.save(); p.translate(side * 14, -125); p.rotate(sw * 0.015);
+        p.beginPath(); p.roundRect(-14, 0, 28, 108, 10); p.fill();
+        p.beginPath(); p.ellipse(6, 114, 19, 8, 0, 0, TAU); p.fill();
+        p.restore();
+      }
+      p.beginPath();
+      p.moveTo(-30, -145); p.lineTo(30, -145);
+      p.quadraticCurveTo(36, -85, 28, -32);
+      p.lineTo(4, -38); p.lineTo(-4, -26); p.lineTo(-28, -34);
+      p.quadraticCurveTo(-34, -88, -30, -145);
+      p.fill();
+      cut(p, () => {
+        p.lineWidth = 2.4; p.beginPath();
+        p.moveTo(0, -135); p.lineTo(-2, -34);
+        p.moveTo(-14, -130); p.quadraticCurveTo(-16, -85, -18, -42);
+        p.moveTo(14, -130); p.quadraticCurveTo(16, -85, 16, -42);
+        p.stroke();
+      });
+    }
+
+    // White Kurta
+    p.beginPath();
+    p.moveTo(-26, -242); p.lineTo(26, -242);
+    p.quadraticCurveTo(35, -190, 34, -132);
+    p.lineTo(-34, -132);
+    p.quadraticCurveTo(-35, -190, -26, -242);
+    p.fill();
+    cut(p, () => {
+      p.lineWidth = 2.6; p.beginPath();
+      p.moveTo(-10, -240); p.lineTo(0, -225); p.lineTo(10, -240);
+      p.moveTo(0, -225); p.lineTo(0, -188);
+      p.stroke();
+      dot(p, 0, -214, 2.3); dot(p, 0, -200, 2.3);
+      p.lineWidth = 2; p.beginPath(); p.moveTo(-26, -140); p.lineTo(26, -140); p.stroke();
+    });
+
+    // Traditional Gamcha over shoulder
+    p.beginPath();
+    p.moveTo(-24, -246); p.quadraticCurveTo(-8, -248, -2, -238);
+    p.quadraticCurveTo(10, -198, 22, -148);
+    p.lineTo(4, -146);
+    p.quadraticCurveTo(-12, -194, -26, -232);
+    p.closePath(); p.fill();
+    p.beginPath();
+    p.moveTo(-24, -244); p.quadraticCurveTo(-38, -215, -36, -162);
+    p.lineTo(-22, -162); p.quadraticCurveTo(-22, -210, -16, -242);
+    p.fill();
+    cut(p, () => {
+      p.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const yy = -230 + i * 14;
+        p.beginPath(); p.moveTo(-18 + i * 3.5, yy); p.lineTo(-4 + i * 4.2, yy - 4); p.stroke();
+      }
+      for (let fx = 6; fx <= 20; fx += 4) p.fillRect(fx, -150, 1.5, 6);
+    });
+
+    // Back arm
+    p.save(); p.translate(-22, -232); p.rotate(o.armL == null ? 0.25 : o.armL);
+    p.beginPath(); p.roundRect(-8, 0, 16, 62, 7); p.fill();
+    dot(p, 0, 64, 9);
+    p.restore();
+
+    // Head + Face (consistent middle-aged Indian farmer)
+    p.save(); p.translate(2, -268); p.rotate(o.headTilt || 0);
+    p.fillRect(-9, -4, 18, 28);
+    p.beginPath(); p.ellipse(2, -22, 22, 26, 0, 0, TAU); p.fill();
+    p.beginPath();
+    p.arc(0, -28, 23, Math.PI * 0.92, Math.PI * 2.04);
+    p.quadraticCurveTo(16, -44, -18, -36);
+    p.fill();
+    p.beginPath(); p.moveTo(20, -24); p.lineTo(29, -17); p.lineTo(21, -13); p.closePath(); p.fill();
+    p.beginPath();
+    p.moveTo(14, -12); p.quadraticCurveTo(23, -13, 27, -7);
+    p.quadraticCurveTo(19, -7, 13, -9); p.closePath(); p.fill();
+    const bl = o.blink || 0;
+    cut(p, () => {
+      if (bl > 0.3) { p.lineWidth = 2.4; p.beginPath(); p.moveTo(6, -24); p.lineTo(15, -24); p.stroke(); }
+      else dot(p, 11, -24, 3.6);
+      p.lineWidth = 2; p.beginPath(); p.arc(-10, -20, 5, 0.5, Math.PI * 1.5); p.stroke();
+      p.lineWidth = 2.4; p.beginPath();
+      if (o.mood === 'smile') { p.moveTo(11, -5); p.quadraticCurveTo(18, -1, 22, -6); }
+      else if (o.mood === 'alert' || o.mood === 'confused') p.ellipse(17, -4, 3.5, 2.5, 0, 0, TAU);
+      else { p.moveTo(12, -5); p.lineTo(21, -5); }
+      p.stroke();
+    });
+    if (o.mood === 'smile' || o.mood === 'alert') {
+      g.fillStyle = o.mood === 'alert' ? RED : GOLD;
+      dot(g, 11, -24, 3.5);
+    }
+    p.restore();
+
+    // Front arm + optional Smartphone or Spade
+    p.save(); p.translate(20, -230); p.rotate(o.armR == null ? -0.35 : o.armR);
+    p.beginPath(); p.roundRect(-8, 0, 16, 60, 7); p.fill();
+    p.translate(0, 56); p.rotate(o.foreR == null ? -0.55 : o.foreR);
+    p.beginPath(); p.roundRect(-7, 0, 14, 52, 6); p.fill();
+    dot(p, 0, 52, 8);
+    if (o.phone) {
+      p.save(); p.translate(6, 48); p.rotate(-0.3);
+      p.beginPath(); p.roundRect(-10, -22, 20, 34, 4); p.fill();
+      cut(p, () => p.fillRect(-7, -18, 14, 24));
+      if (o.phoneGlow) { g.fillStyle = o.phoneGlow; g.fillRect(-7, -18, 14, 24); }
+      p.restore();
+    }
+    if (o.spade) {
+      p.save(); p.translate(6, 48); p.rotate(0.4);
+      p.fillRect(-3, -65, 6, 155);
+      p.beginPath(); p.moveTo(-16, 86); p.lineTo(18, 86); p.lineTo(12, 114); p.lineTo(-10, 114); p.closePath(); p.fill();
+      p.restore();
+    }
+    p.restore();
+
+    pin(p, 20, -230, 5.5);
+    pin(p, 0, -142, 6);
+
+    if (!o.noRods && rods) {
+      const rp = wpt(p, 0, -142), rh = wpt(p, 24, -185);
+      rods.push([rp[0], rp[1], 3.2, o.alpha]);
+      rods.push([rh[0], rh[1], 2.5, o.alpha]);
+    }
+    both([p, g], (c) => c.restore());
+  }
+
+  // ---------- Farm & Village Props ----------
+  function villageBg(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale(o.s || 1, o.s || 1); });
+    p.fillStyle = INK;
+    p.beginPath(); p.moveTo(-90, 0); p.lineTo(-82, -72); p.lineTo(82, -72); p.lineTo(90, 0); p.closePath(); p.fill();
+    p.beginPath(); p.moveTo(-112, -68); p.quadraticCurveTo(0, -148, 112, -68); p.closePath(); p.fill();
+    cut(p, () => {
+      p.beginPath(); p.roundRect(-22, -56, 44, 56, [18, 18, 0, 0]); p.fill();
+      p.fillRect(36, -54, 24, 22);
+      for (let rx = -85; rx <= 85; rx += 16) { p.lineWidth = 2; p.beginPath(); p.moveTo(rx, -72); p.lineTo(rx * 0.65, -108); p.stroke(); }
+    });
+    g.fillStyle = GOLD; g.fillRect(-18, -50, 36, 48); g.fillRect(38, -52, 20, 18);
+    p.save(); p.translate(155, 0);
+    p.beginPath(); p.moveTo(-16, 0); p.quadraticCurveTo(-10, -85, -18, -145); p.lineTo(18, -145); p.quadraticCurveTo(10, -85, 18, 0); p.closePath(); p.fill();
+    for (const [cx, cy, r] of [[0, -185, 62], [-48, -162, 46], [52, -160, 48], [-22, -215, 42], [28, -212, 40]]) dot(p, cx, cy, r);
+    cut(p, () => { for (let i = 0; i < 14; i++) dot(p, Math.sin(i * 2.1) * 58, -180 + Math.cos(i * 1.7) * 42, 4 + (i % 3) * 1.8); });
+    p.restore();
+    both([p, g], (c) => c.restore());
+  }
+
+  function cropRow(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale(o.s || 1, o.s || 1); });
+    p.fillStyle = INK; p.strokeStyle = INK; p.lineCap = 'round';
+    const n = o.n || 10, sp = o.sp || 34;
+    for (let i = 0; i < n; i++) {
+      const x = i * sp, h = (o.h || 85) * (0.85 + 0.25 * Math.sin(i * 1.9));
+      const sway = Math.sin((o.t || 0) * 2.2 + i * 0.6) * (o.wind || 5);
+      const eat = o.eaten && i < o.eaten ? 0.38 : 1;
+      const hh = h * eat;
+      p.lineWidth = 4.5; p.beginPath(); p.moveTo(x, 0); p.quadraticCurveTo(x + sway * 0.5, -hh * 0.5, x + sway, -hh); p.stroke();
+      if (eat > 0.5) {
+        tear(p, x + sway * 0.6, -hh * 0.65, 22, 7, -0.5 + sway * 0.02);
+        tear(p, x + sway * 0.7, -hh * 0.8, 20, 7, Math.PI + 0.5 + sway * 0.02);
+        p.beginPath(); p.ellipse(x + sway, -hh - 6, 5, 13, sway * 0.02, 0, TAU); p.fill();
+      }
+    }
+    if (o.glow) { g.fillStyle = o.glow; g.fillRect(-12, -(o.h || 85) - 18, n * sp + 12, (o.h || 85) + 18); }
+    both([p, g], (c) => c.restore());
+  }
+
+  function cowPuppet(p, g, o, rods) {
+    const d = o.dir == null ? 1 : o.dir;
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale((o.s || 1) * d, o.s || 1); });
+    p.fillStyle = INK; p.strokeStyle = INK;
+    for (const lx of [-38, -20, 22, 40]) {
+      const sw = Math.sin((o.walk || 0) + lx) * 8 * (o.walkAmp || 0);
+      p.beginPath(); p.roundRect(lx - 5, -55, 10, 56 + sw * 0.2, 4); p.fill();
+    }
+    p.lineWidth = 4; p.beginPath(); p.moveTo(-54, -84); p.quadraticCurveTo(-76, -68, -70, -34); p.stroke();
+    tear(p, -70, -34, 14, 7, 1.4);
+    p.beginPath(); p.ellipse(0, -80, 56, 34, 0, 0, TAU); p.fill();
+    p.beginPath(); p.ellipse(26, -110, 18, 16, 0.2, 0, TAU); p.fill();
+    p.save(); p.translate(46, -92); p.rotate(o.graze || 0);
+    p.beginPath(); p.moveTo(-10, -14); p.lineTo(36, -24); p.lineTo(44, 6); p.lineTo(4, 18); p.closePath(); p.fill();
+    p.lineWidth = 4.5; p.beginPath(); p.moveTo(22, -22); p.quadraticCurveTo(16, -42, 28, -44); p.stroke();
+    tear(p, 16, -16, 18, 8, 2.6);
+    cut(p, () => dot(p, 28, -12, 3.2));
+    p.restore();
+    cut(p, () => { dot(p, -10, -80, 6); dot(p, 12, -84, 4); });
+    if (rods) { const rp = wpt(p, 0, -70); rods.push([rp[0], rp[1], 2.5, o.alpha]); }
+    both([p, g], (c) => c.restore());
+  }
+
+  function sheepPuppet(p, g, o, rods) {
+    const d = o.dir == null ? 1 : o.dir;
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale((o.s || 1) * d, o.s || 1); });
+    p.fillStyle = INK;
+    for (const lx of [-24, -12, 12, 24]) { p.beginPath(); p.roundRect(lx - 3.5, -36, 7, 36, 3); p.fill(); }
+    for (const [cx, cy, r] of [[0, -52, 24], [-22, -50, 18], [20, -50, 18], [-10, -64, 18], [10, -64, 17]]) dot(p, cx, cy, r);
+    p.save(); p.translate(32, -56); p.rotate(o.graze || 0);
+    p.beginPath(); p.ellipse(12, 0, 16, 11, 0.25, 0, TAU); p.fill();
+    tear(p, 2, -6, 14, 6, 2.4);
+    cut(p, () => dot(p, 14, -2, 2.5));
+    p.restore();
+    cut(p, () => { dot(p, -8, -54, 4); dot(p, 8, -52, 4); });
+    if (rods) { const rp = wpt(p, 0, -45); rods.push([rp[0], rp[1], 2.2, o.alpha]); }
+    both([p, g], (c) => c.restore());
+  }
+
+  function secCamera(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); });
+    p.fillStyle = INK; p.strokeStyle = INK;
+    p.fillRect(-5, 0, 10, 320);
+    for (let y = 50; y < 300; y += 65) p.fillRect(-8, y, 16, 4);
+    p.save(); p.translate(0, 8); p.rotate(o.ang || 0.45);
+    p.beginPath(); p.roundRect(-14, -14, 52, 26, 5); p.fill();
+    p.beginPath(); p.moveTo(38, -10); p.lineTo(50, -15); p.lineTo(50, 13); p.lineTo(38, 8); p.closePath(); p.fill();
+    cut(p, () => dot(p, 28, -1, 4.5));
+    if (o.alert > 0.05) {
+      g.save(); g.translate(0, 8); g.rotate(o.ang || 0.45);
+      g.fillStyle = RED; g.globalAlpha = o.alert * 0.55;
+      g.beginPath(); g.moveTo(48, 0); g.lineTo(360, -90); g.lineTo(360, 130); g.closePath(); g.fill();
+      g.globalAlpha = o.alert;
+      dot(g, 28, -1, 7);
+      g.restore();
+    }
+    p.restore();
+    if (o.alarm > 0.05) {
+      g.strokeStyle = RED; g.lineWidth = 4; g.globalAlpha = o.alarm;
+      for (let i = 1; i <= 3; i++) {
+        const rr = 28 + ((o.t * 50 + i * 18) % 54);
+        g.beginPath(); g.arc(0, -10, rr, -Math.PI * 0.85, -Math.PI * 0.15); g.stroke();
+      }
+    }
+    both([p, g], (c) => c.restore());
+  }
+
+  function bigPhone(p, g, o, rods) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.rotate(o.rot || 0); c.scale(o.s || 1, o.s || 1); });
+    p.fillStyle = INK; p.strokeStyle = INK;
+    const w = 230, h = 390;
+    p.beginPath(); p.roundRect(-w / 2, -h / 2, w, h, 26); p.fill();
+    cut(p, () => {
+      p.beginPath(); p.roundRect(-w / 2 + 16, -h / 2 + 28, w - 32, h - 56, 14); p.fill();
+      dot(p, 0, -h / 2 + 14, 4);
+      dot(p, 0, h / 2 - 14, 7);
+    });
+    if (o.screenTint) { g.fillStyle = o.screenTint; g.fillRect(-w / 2 + 16, -h / 2 + 28, w - 32, h - 56); }
+    if (o.content) o.content(p, g);
+    if (rods) { const rp = wpt(p, 0, h / 2); rods.push([rp[0], rp[1], 3.0, o.alpha]); }
+    both([p, g], (c) => c.restore());
+  }
+
+  function cloudPuppet(p, g, o) {
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale(o.s || 1, o.s || 1); });
+    p.fillStyle = INK;
+    for (const [cx, cy, r] of [[0, 0, 48], [-48, 12, 36], [50, 10, 38], [-82, 22, 26], [84, 22, 26]]) dot(p, cx, cy, r);
+    p.fillRect(-82, 18, 166, 30);
+    cut(p, () => {
+      p.lineWidth = 2.4; p.beginPath(); p.arc(-20, 4, 22, Math.PI, 0); p.stroke();
+      p.beginPath(); p.arc(24, 6, 18, Math.PI, 0); p.stroke();
+    });
+    both([p, g], (c) => c.restore());
+  }
+
+  function middleman(p, g, o, rods) {
+    const d = o.dir == null ? -1 : o.dir;
+    both([p, g], (c) => { c.save(); c.translate(o.x, o.y); c.scale((o.s || 1) * d, o.s || 1); });
+    p.fillStyle = INK;
+    for (const lx of [-14, 14]) { p.beginPath(); p.roundRect(lx - 11, -128, 22, 128, 8); p.fill(); }
+    p.beginPath(); p.ellipse(0, -185, 38, 62, 0, 0, TAU); p.fill();
+    cut(p, () => { dot(p, 8, -205, 3); dot(p, 8, -185, 3); dot(p, 8, -165, 3); });
+    p.beginPath(); p.ellipse(2, -268, 20, 24, 0, 0, TAU); p.fill();
+    p.beginPath(); p.roundRect(-20, -296, 44, 14, 5); p.fill();
+    p.fillRect(10, -286, 22, 6);
+    cut(p, () => dot(p, 11, -268, 3.2));
+    p.save(); p.translate(22, -218); p.rotate(-0.65);
+    p.beginPath(); p.roundRect(-7, 0, 14, 68, 6); p.fill();
+    p.beginPath(); p.ellipse(6, 76, 18, 22, 0, 0, TAU); p.fill();
+    cut(p, () => { p.font = `700 18px ${NF}`; p.textAlign = 'center'; p.fillText('₹', 6, 82); });
+    p.restore();
+    if (rods) { const rp = wpt(p, 0, -140); rods.push([rp[0], rp[1], 3.0, o.alpha]); }
+    both([p, g], (c) => c.restore());
+  }
+
+  // ---------- Stage & Frame Renderer (00:00 - 00:55) ----------
+  function explainerFrame(ctx, W, Hh, t) {
+    let bright = sm(0, 0.45, t) * (0.96 + 0.04 * Math.sin(t * 1.4));
+    // Emotional dimmer mood during 00:00-00:16 problems
+    if (t < SC.logoIntro) bright *= 0.86;
+    for (const sc of [SC.animalsRain, SC.confusedCheap, SC.logoIntro, SC.featCam, SC.featWeather, SC.featCal, SC.finale]) {
+      bright *= 1 - 0.82 * dip(t, sc);
+    }
+    const flare = Math.max(
+      Math.sin(Math.PI * cl((t - 16.4) / 1.4)),
+      Math.sin(Math.PI * cl((t - 51.4) / 1.4))
+    );
+    lamp(ctx, W, Hh, t, bright, flare);
+
+    const st = begin(W, Hh);
+    const blink = blinkAt(t, [1.8, 5.2, 8.8, 12.2, 18.1, 22.5, 28.1, 33.4, 38.9, 45.2, 52.4]);
+    nearFern(st, t, -1, 0.36);
+    nearFern(st, t, 1, 0.34);
+
+    // =========================================================================
+    // 00:00 - 00:04: Farmer standing in his field ("A farmer's life is never easy...")
+    // =========================================================================
+    if (t < SC.animalsRain + 0.15) {
+      const a = t < SC.animalsRain - 0.2 ? 1 : 1 - sm(SC.animalsRain - 0.2, SC.animalsRain, t);
+      pup(st, { alpha: 0.42 * a, blur: 3.5 }, (p, g) => villageBg(p, g, { x: 210, y: 618, s: 0.88 }));
+      pup(st, { alpha: a }, (p, g) => cropRow(p, g, { x: 640, y: 622, s: 1.05, n: 12, sp: 42, h: 105, t, wind: 4, glow: GOLD }));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 420, y: 622, s: 1.08, dir: 1, mood: 'calm', blink,
+        headTilt: 0.05 * Math.sin(t * 1.2), armR: -0.25, foreR: -0.45,
+      }, r));
+    }
+
+    // =========================================================================
+    // 00:04 - 00:10: Animals entering crops (4-7s) & Heavy rainfall clouds (7-10s)
+    // =========================================================================
+    if (t >= SC.animalsRain - 0.1 && t < SC.confusedCheap + 0.15) {
+      const a = sm(SC.animalsRain, SC.animalsRain + 0.25, t) * (t < SC.confusedCheap - 0.2 ? 1 : 1 - sm(SC.confusedCheap - 0.2, SC.confusedCheap, t));
+      const eatenAmt = cl((t - 4.4) / 2.2) * 6;
+      pup(st, { alpha: a }, (p, g) => cropRow(p, g, { x: 620, y: 622, s: 1.02, n: 13, sp: 40, h: 104, t, wind: t > 7 ? 12 : 6, eaten: eatenAmt, glow: t > 7 ? SKY : RED }));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 260, y: 622, s: 1.02, dir: 1, mood: 'alert', blink,
+        armR: -0.45, foreR: -0.6,
+      }, r));
+
+      // Cows & Sheep (4-7.5s)
+      const ent = EO(cl((t - 4.0) / 1.1));
+      const graze = 0.35 + 0.15 * Math.sin(t * 6);
+      if (t < 8.0) {
+        const out = sm(7.0, 8.0, t);
+        pup(st, { alpha: a * (1 - out) }, (p, g, r) => {
+          cowPuppet(p, g, { x: lerp(1360, 890, ent), y: 622, s: 1.1, dir: -1, graze, walk: t * 8, walkAmp: ent < 1 ? 1 : 0 }, r);
+          sheepPuppet(p, g, { x: lerp(1420, 740, ent), y: 624, s: 0.96, dir: -1, graze, walk: t * 9, walkAmp: ent < 1 ? 1 : 0 }, r);
+        });
+      }
+
+      // Dark Storm Clouds & Rain (7-10s)
+      if (t >= 6.8) {
+        const clSlide = EO(cl((t - 6.8) / 1.0));
+        pup(st, { alpha: 0.92 * a, blur: 1.5 }, (p, g) => {
+          cloudPuppet(p, g, { x: lerp(-180, 420, clSlide) + (t - 7) * 18, y: 135, s: 1.5 });
+          cloudPuppet(p, g, { x: lerp(1460, 920, clSlide) - (t - 7) * 14, y: 125, s: 1.65 });
+        });
+        pup(st, { alpha: 0.65 * clSlide * a }, (p) => {
+          p.strokeStyle = INK; p.lineWidth = 2.4;
+          for (let i = 0; i < 40; i++) {
+            const rx = ((i * 89 + t * 95) % 1360) - 40, ry = ((i * 137 + t * 520) % 580) + 120;
+            p.beginPath(); p.moveTo(rx, ry); p.lineTo(rx - 12, ry + 32); p.stroke();
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 00:10 - 00:16: Confused Farmer (10-13s) & Low Middleman Price (13-16s)
+    // =========================================================================
+    if (t >= SC.confusedCheap - 0.1 && t < SC.logoIntro + 0.15) {
+      const a = sm(SC.confusedCheap, SC.confusedCheap + 0.25, t) * (t < SC.logoIntro - 0.2 ? 1 : 1 - sm(SC.logoIntro - 0.2, SC.logoIntro, t));
+      const phase2 = sm(12.8, 13.4, t);
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: lerp(520, 320, phase2), y: 622, s: 1.06, dir: 1,
+        mood: 'confused', blink, headTilt: 0.08 * Math.sin(t * 2.4),
+        armR: -0.45, foreR: -0.7,
+      }, r));
+
+      if (t < 13.6) {
+        const qa = (1 - sm(12.8, 13.5, t)) * a;
+        pup(st, { alpha: qa }, (p) => {
+          plaque(p, { x: 350, y: 215 + Math.sin(t * 2) * 7, size: 32, text: '?', hang: 215 });
+          plaque(p, { x: 700, y: 210 + Math.cos(t * 2.2) * 7, size: 30, text: 'INFO?', hang: 210 });
+        });
+      }
+
+      if (t >= 12.6) {
+        const midIn = EO(cl((t - 12.6) / 1.0));
+        pup(st, { alpha: a * midIn }, (p, g, r) => {
+          middleman(p, g, { x: lerp(1360, 790, midIn), y: 622, s: 1.04, dir: -1 }, r);
+          tag(p, g, { x: 790, y: 120, w: 260, h: 74, text: '₹ LOW OFFER', size: 28, badge: 'x', badgeS: cl((t - 13.5) * 4) });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 00:16 - 00:20: Cinematic KrishiMitra Logo Introduction
+    // =========================================================================
+    if (t >= SC.logoIntro - 0.1 && t < SC.featCam + 0.15) {
+      const a = sm(SC.logoIntro, SC.logoIntro + 0.25, t) * (t < SC.featCam - 0.2 ? 1 : 1 - sm(SC.featCam - 0.2, SC.featCam, t));
+      if (t < SC.logoIntro + 0.9) {
+        const cov = 1 - EO(cl((t - SC.logoIntro) / 0.85));
+        pup(st, { alpha: 1 }, (p) => curtains(p, W, Hh, cov, t));
+      }
+      const lp = pop(t, 16.3, 0.4);
+      pup(st, { alpha: a }, (p, g) => {
+        titleCard(p, g, {
+          x: 640, y: lerp(-180, 320, cl(lp)), w: 640, h: 210, s: 1.06,
+          rot: swing(t, 16.3, 0.05, 3, 7),
+          lines: [
+            { text: 'KrishiMitra', size: 80, y: 16 },
+            { text: 'YOUR SMART FARMING COMPANION', size: 24, y: 64, italic: true },
+          ],
+        });
+        g.fillStyle = GREEN; dot(g, 640, lerp(-180, 320, cl(lp)) - 130, 26);
+      });
+    }
+
+    // =========================================================================
+    // 00:20 - 00:26: Feature 1 — AI Animal Detection & Instant Alerts
+    // =========================================================================
+    if (t >= SC.featCam - 0.1 && t < SC.featWeather + 0.15) {
+      const a = sm(SC.featCam, SC.featCam + 0.25, t) * (t < SC.featWeather - 0.2 ? 1 : 1 - sm(SC.featWeather - 0.2, SC.featWeather, t));
+      pup(st, { alpha: a }, (p, g) => cropRow(p, g, { x: 640, y: 622, s: 1.02, n: 12, sp: 40, h: 102, t, wind: 5, glow: GREEN }));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 280, y: 622, s: 1.02, dir: 1, mood: 'alert', blink,
+        armR: -0.75, foreR: -1.0, phone: true, phoneGlow: Math.sin(t * 16) > 0 ? RED : GOLD,
+      }, r));
+
+      const flee = sm(23.5, 25.5, t);
+      pup(st, { alpha: a }, (p, g, r) => {
+        cowPuppet(p, g, { x: 920 + flee * 460, y: 622, s: 1.1, dir: flee > 0.1 ? 1 : -1, walk: t * 8, walkAmp: flee > 0 ? 1 : 0 }, r);
+        sheepPuppet(p, g, { x: 780 + flee * 520, y: 624, s: 0.96, dir: flee > 0.1 ? 1 : -1, walk: t * 9, walkAmp: flee > 0 ? 1 : 0 }, r);
+      });
+
+      const alertOn = 0.55 + 0.45 * Math.sin(t * 16);
+      pup(st, { alpha: a }, (p, g) => {
+        secCamera(p, g, { x: 520, y: 310, ang: 0.32 + Math.sin(t * 2.5) * 0.12, alert: alertOn, alarm: 0.9, t });
+        tag(p, g, { x: 320, y: 110, w: 320, h: 72, text: 'AI ALERT: ANIMALS!', size: 26, badge: 'x', badgeS: cl((t - 21.0) * 4) });
+      });
+    }
+
+    // =========================================================================
+    // 00:26 - 00:30: Feature 2 — Weather Alerts & Heavy Rainfall Prep
+    // =========================================================================
+    if (t >= SC.featWeather - 0.1 && t < SC.featAI + 0.15) {
+      const a = sm(SC.featWeather, SC.featWeather + 0.25, t) * (t < SC.featAI - 0.2 ? 1 : 1 - sm(SC.featAI - 0.2, SC.featAI, t));
+      pup(st, { alpha: 0.85 * a, blur: 1.5 }, (p, g) => cloudPuppet(p, g, { x: 820, y: 120, s: 1.45 }));
+      const dig = sm(27.5, 29.6, t);
+      pup(st, { alpha: a }, (p, g) => {
+        cropRow(p, g, { x: 840, y: 622, s: 1.0, n: 9, sp: 40, h: 100, t, wind: 9, glow: SKY });
+        if (dig > 0.05) {
+          p.fillStyle = INK; p.fillRect(460, 624, 340 * dig, 24);
+          g.fillStyle = SKY; g.globalAlpha = 0.75 * dig; g.fillRect(465, 626, 330 * dig, 16);
+        }
+      });
+      const digging = sm(27.4, 27.9, t);
+      const digM = digging > 0.5 ? Math.sin(t * 7.5) * 0.45 : 0;
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: lerp(310, 420, digging), y: 622, s: 1.05, dir: 1, mood: 'alert', blink,
+        lean: digging * 0.12 + digM * 0.14, armR: lerp(-0.65, -0.35 + digM, digging), foreR: lerp(-1.1, -0.4, digging),
+        phone: digging < 0.5, phoneGlow: SKY, spade: digging >= 0.5,
+      }, r));
+      pup(st, { alpha: a }, (p, g) => bigPhone(p, g, {
+        x: 640, y: 270, s: 0.76, screenTint: SKY,
+        content: (cp, cg) => {
+          cp.fillStyle = INK; cp.font = `italic 400 26px ${FF}`; cp.textAlign = 'center';
+          cp.fillText('WEATHER ALERT', 0, -64);
+          cp.font = `400 30px ${NF}`; cp.fillText('HEAVY RAIN', 0, -24);
+          dot(cp, 0, 34, 32); dot(cp, -28, 42, 20); dot(cp, 28, 42, 20);
+          cg.fillStyle = RED; dot(cg, 0, 104, 16);
+        },
+      }));
+    }
+
+    // =========================================================================
+    // 00:30 - 00:36: Feature 3 — AI Farming Chatbot & Govt Schemes
+    // =========================================================================
+    if (t >= SC.featAI - 0.1 && t < SC.featCal + 0.15) {
+      const a = sm(SC.featAI, SC.featAI + 0.25, t) * (t < SC.featCal - 0.2 ? 1 : 1 - sm(SC.featCal - 0.2, SC.featCal, t));
+      const rel = sm(33.0, 33.6, t);
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 290, y: 622, s: 1.08, dir: 1, mood: rel > 0.5 ? 'smile' : 'calm', blink,
+        armR: -0.75, foreR: -0.95, phone: true, phoneGlow: TEAL,
+      }, r));
+      const phP = pop(t, 30.2, 0.35);
+      pup(st, { alpha: a }, (p, g, r) => bigPhone(p, g, {
+        x: 780, y: lerp(940, 340, cl(phP)), s: 1.05, screenTint: TEAL,
+        content: (cp, cg) => {
+          cp.fillStyle = INK; cp.font = `italic 400 28px ${FF}`; cp.textAlign = 'center';
+          cp.fillText('KrishiMitra AI', 0, -110);
+          cp.beginPath(); cp.roundRect(-78, -82, 140, 44, 12); cp.fill();
+          if (t > 31.8) {
+            cp.beginPath(); cp.roundRect(-62, -20, 140, 92, 12); cp.fill();
+            cg.fillStyle = GREEN; cg.fillRect(-52, -10, 120, 72);
+            cp.fillStyle = INK; cp.font = `400 18px ${NF}`;
+            cp.fillText('CROPS & SCHEMES', 8, 16);
+            cp.fillText('✓ GUIDANCE', 8, 46);
+          }
+        },
+      }, r));
+      const vp = cl((t - 32.8) / 0.8);
+      if (vp > 0.01) pup(st, { alpha: a }, (p) => vine(p, [[640, 340], [540, 290], [450, 330], [385, 360]], vp, 7));
+    }
+
+    // =========================================================================
+    // 00:36 - 00:42: Feature 4 — Month-wise Crop Recommendations & Calendar
+    // =========================================================================
+    if (t >= SC.featCal - 0.1 && t < SC.featMarket + 0.15) {
+      const a = sm(SC.featCal, SC.featCal + 0.25, t) * (t < SC.featMarket - 0.2 ? 1 : 1 - sm(SC.featMarket - 0.2, SC.featMarket, t));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 260, y: 622, s: 1.05, dir: 1, mood: 'smile', blink,
+        armR: -0.7, foreR: -0.9, phone: true, phoneGlow: GOLD,
+      }, r));
+      const months = ['JUN', 'JUL', 'AUG', 'SEP', 'OCT'];
+      const mIdx = Math.min(4, Math.floor(EO(cl((t - 36.4) / 2.2)) * 4.99));
+      const brdP = pop(t, 36.2, 0.3);
+      pup(st, { alpha: a }, (p, g) => titleCard(p, g, {
+        x: 640, y: lerp(-160, 200, cl(brdP)), w: 360, h: 165, s: 0.95,
+        lines: [{ text: 'CROP CALENDAR', size: 22, y: -28, italic: true }, { text: months[mIdx], size: 68, y: 42 }],
+      }));
+      const recP = pop(t, 38.6, 0.32);
+      if (recP > 0.01) {
+        pup(st, { alpha: a }, (p, g) => {
+          cropRow(p, g, { x: 860, y: 620, s: 1.15 * cl(recP), n: 7, sp: 42, h: 120, t, wind: 4, glow: GOLD });
+          tag(p, g, { x: 960, y: lerp(-100, 125, cl(recP)), w: 300, h: 86, text: 'WHEAT · 95 DAYS', size: 28, badge: 'v', badgeS: cl((t - 39.8) * 4) });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 00:42 - 00:51: Feature 5 — Farmer Marketplace (Upload, Price, Buyers)
+    // =========================================================================
+    if (t >= SC.featMarket - 0.1 && t < SC.finale + 0.15) {
+      const a = sm(SC.featMarket, SC.featMarket + 0.25, t) * (t < SC.finale - 0.2 ? 1 : 1 - sm(SC.finale - 0.2, SC.finale, t));
+      pup(st, { alpha: a }, (p, g) => cropRow(p, g, { x: 90, y: 622, s: 1.0, n: 6, sp: 32, h: 95, t, wind: 3, glow: GOLD }));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 260, y: 622, s: 1.04, dir: 1, mood: 'smile', blink,
+        armR: -0.7, foreR: -0.9, phone: true, phoneGlow: GREEN,
+      }, r));
+      const mpP = pop(t, 42.3, 0.35);
+      pup(st, { alpha: a }, (p, g, r) => bigPhone(p, g, {
+        x: 640, y: lerp(960, 345, cl(mpP)), s: 1.02, screenTint: GOLD,
+        content: (cp, cg) => {
+          cp.fillStyle = INK; cp.font = `italic 400 24px ${FF}`; cp.textAlign = 'center';
+          cp.fillText('MARKETPLACE', 0, -112);
+          cp.fillRect(-62, -92, 124, 68);
+          cg.fillStyle = GREEN; cg.fillRect(-54, -84, 108, 52);
+          cp.font = `400 22px ${NF}`;
+          cp.fillText('QTY: 500 KG', 0, 12);
+          cp.fillText('PRICE: ₹ FAIR', 0, 48);
+        },
+      }, r));
+      const bv = cl((t - 46.5) / 0.9);
+      if (bv > 0.01) {
+        pup(st, { alpha: a }, (p, g) => {
+          vine(p, [[770, 340], [880, 290], [970, 310], [1050, 340]], bv, 7);
+          tag(p, g, { x: 1090, y: 245, w: 220, h: 72, text: 'BUYERS ✓', size: 28, badge: 'v', badgeS: cl((t - 47.5) * 4) });
+        });
+      }
+    }
+
+    // =========================================================================
+    // 00:51 - 00:55: Happy Farmer, KrishiMitra Logo & Tagline
+    // =========================================================================
+    if (t >= SC.finale - 0.1) {
+      const a = sm(SC.finale, SC.finale + 0.3, t);
+      pup(st, { alpha: 0.48 * a, blur: 3 }, (p, g) => villageBg(p, g, { x: 190, y: 618, s: 0.9 }));
+      pup(st, { alpha: a }, (p, g) => cropRow(p, g, { x: 640, y: 622, s: 1.15, n: 14, sp: 44, h: 115, t, wind: 5, glow: GREEN }));
+      pup(st, { alpha: a }, (p, g, r) => farmer(p, g, {
+        x: 370, y: 622, s: 1.12, dir: 1, mood: 'smile', blink,
+        armR: -0.68, foreR: -0.95, phone: true, phoneGlow: GOLD,
+      }, r));
+      const logoP = pop(t, 51.3, 0.35);
+      pup(st, { alpha: a }, (p, g) => {
+        titleCard(p, g, {
+          x: 840, y: lerp(-180, 235, cl(logoP)), w: 540, h: 185, s: 1.0,
+          rot: swing(t, 51.3, 0.05, 3, 7),
+          lines: [
+            { text: 'KrishiMitra', size: 66, y: 12 },
+            { text: 'SMART FARMING COMPANION', size: 22, y: 54, italic: true },
+          ],
+        });
+        g.fillStyle = GREEN; dot(g, 840, lerp(-180, 235, cl(logoP)) - 115, 22);
+      });
+      const taglP = pop(t, 52.3, 0.35);
+      if (taglP > 0.01) {
+        pup(st, { alpha: a }, (p) => plaque(p, { x: 840, y: lerp(820, 415, cl(taglP)), size: 24, text: 'Technology That Stands With Farmers.', hang: 0 }));
+      }
+    }
+
+    stage(st, t);
+    end(ctx, st, t);
+  }
+
+  // ---------- KrishiMitra Storyboard (00:00 - 00:55, 10 beats) ----------
+  const PANELS = [
+    { beat: 1, t: 2.0, flow: 'Farmer stands calmly in his green field.', sound: 'Lamp catches · warm low note.' },
+    { beat: 2, t: 7.8, flow: 'Animals enter and graze crops (4-7s), then dark storm clouds & rain roll in (7-10s).', sound: 'Hooves tapping · soft rain & distant thunder.' },
+    { beat: 3, t: 14.2, flow: 'Farmer is confused about information (10-13s), then gets a low offer from the middleman (13-16s).', sound: 'Footsteps · clashing low-offer note.' },
+    { beat: 4, t: 18.2, flow: 'Lace curtains part for the cinematic KrishiMitra logo introduction.', sound: 'Curtain swish · warm bronze intro.' },
+    { beat: 5, t: 22.8, flow: 'Security camera detects animals, flashes red alert cone, and sends a mobile alert.', sound: 'Alarm pulses · animals flee.' },
+    { beat: 6, t: 28.4, flow: 'Farmer receives HEAVY RAIN alert on mobile and digs a drainage channel.', sound: 'Weather chime · spade digging.' },
+    { beat: 7, t: 33.8, flow: 'Farmer opens KrishiMitra AI chatbot for crop & scheme guidance.', sound: 'Typing · brush vine · bright AI chime.' },
+    { beat: 8, t: 40.2, flow: 'Rolling month selector (JUN → OCT) shows WHEAT · 95 DAYS recommendation.', sound: 'Calendar ticks · crop badge stamp.' },
+    { beat: 9, t: 48.2, flow: 'Farmer lists crop photo, quantity & fair price on Marketplace and connects with buyers.', sound: 'Typing · buyer connection chime.' },
+    { beat: 10, t: 53.5, flow: 'Happy farmer in his field with KrishiMitra logo & tagline.', sound: 'Uplifting bronze triad.' },
+  ];
+  const ASSUMED = [
+    'Duration: 55.0 s (16:9 Landscape, 1280×720 logical canvas).',
+    'Audio: audio.mp3 baked directly into crow_shadow_play.html.',
+    'Synced to exact 10-beat voiceover timestamps (00:00–00:55).',
+  ];
+  const fmtT = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return `${m}:${r.toFixed(1).padStart(4, '0')}`; };
+
+  async function runStoryboard() {
+    const specs = ['400 104px "IM Fell English"', 'italic 400 44px "IM Fell English"', '400 190px "Libre Baskerville"'];
+    try { await Promise.all(specs.map((f) => document.fonts.load(f, 'AaZz09 →'))); await document.fonts.ready; } catch (e) { /* draw anyway */ }
+    const grid = document.getElementById('grid');
+    for (const P of PANELS) {
+      const B = BEATS.find((b) => b.n === P.beat);
+      const fig = document.createElement('figure'); fig.className = 'panel';
+      const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 720;
+      fig.appendChild(cv);
+      fig.insertAdjacentHTML('beforeend', `
+        <figcaption>
+          <div class="head"><span class="num">Beat ${B.n}</span><span class="name">${B.name}</span><span class="time">${fmtT(B.t0)} – ${fmtT(B.t1)}</span></div>
+          <dl>
+            <dt>On screen</dt><dd class="screen">${B.screen}</dd>
+            <dt>Voice-over</dt><dd class="vo">${B.vo}</dd>
+            <dt>Visual flow</dt><dd>${P.flow}</dd>
+            <dt>Sound cues</dt><dd>${P.sound}</dd>
+            <dt>Frame shown</dt><dd>t = ${P.t.toFixed(2)} s</dd>
+          </dl>
+        </figcaption>`);
+      grid.appendChild(fig);
+      const ctx = cv.getContext('2d');
+      explainerFrame(ctx, 1280, 720, P.t);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    document.getElementById('assumed').innerHTML = ASSUMED.map((a) => `<li>${a}</li>`).join('');
+    window.STORYBOARD_DONE = true;
+  }
+  runStoryboard();
+
+})();
+</script>
