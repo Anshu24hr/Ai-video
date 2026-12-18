@@ -736,7 +736,7 @@
     }
   }
 
-  // ---------- KrishiMitra: Shadow Puppet Theatre (55.0 s, synced to voiceover) ----------
+  // ---------- Krishi Mitra: Shadow Puppet Theatre (55.0 s, synced to voiceover) ----------
   const WT = {
     intro: 0.0,
     animals: 4.0,
@@ -773,13 +773,13 @@
     { n: 1, name: 'Farmer in Field', t0: 0, t1: 4.0, vo: "A farmer's life is never easy...", screen: 'FARMER IN FIELD' },
     { n: 2, name: 'Animals & Heavy Rain', t0: 4.0, t1: 10.0, vo: 'Sometimes, animals enter the fields. Sometimes, heavy rainfall becomes a serious problem.', screen: 'ANIMALS & STORM' },
     { n: 3, name: 'Confusion & Low Price', t0: 10.0, t1: 16.0, vo: 'Sometimes, farmers lack the right information. And even after all their hard work, they struggle to get a fair price for their crops.', screen: '? · ₹ LOW OFFER ❌' },
-    { n: 4, name: 'KrishiMitra Introduction', t0: 16.0, t1: 20.0, vo: 'But now, every farmer has a smart companion — KrishiMitra!', screen: 'KrishiMitra' },
+    { n: 4, name: 'Krishi Mitra Introduction', t0: 16.0, t1: 20.0, vo: 'But now, every farmer has a smart companion — Krishi Mitra!', screen: 'Krishi Mitra' },
     { n: 5, name: 'AI Animal Detection', t0: 20.0, t1: 26.0, vo: 'AI-powered animal detection and instant alerts help protect crops.', screen: 'SECURITY ALERT' },
     { n: 6, name: 'Weather Alerts', t0: 26.0, t1: 30.0, vo: 'Weather alerts help farmers prepare for heavy rainfall.', screen: 'HEAVY RAIN' },
-    { n: 7, name: 'AI Farming Chatbot', t0: 30.0, t1: 36.0, vo: 'The AI farming chatbot provides agricultural information and guidance about government schemes.', screen: 'KrishiMitra AI' },
+    { n: 7, name: 'AI Farming Chatbot', t0: 30.0, t1: 36.0, vo: 'The AI farming chatbot provides agricultural information and guidance about government schemes.', screen: 'Krishi Mitra AI' },
     { n: 8, name: 'Month-wise Crop Planner', t0: 36.0, t1: 42.0, vo: 'Month-wise crop recommendations help farmers plan their cultivation.', screen: 'OCT · WHEAT · 95 DAYS' },
     { n: 9, name: 'Farmer Marketplace', t0: 42.0, t1: 51.0, vo: 'And with the Farmer Marketplace, farmers can set their own expected prices and connect with potential buyers.', screen: 'MARKETPLACE · BUYERS ✓' },
-    { n: 10, name: 'Logo & Tagline Finale', t0: 51.0, t1: DURATION, vo: 'KrishiMitra — Technology That Stands With Farmers!', screen: 'KrishiMitra – Technology That Stands With Farmers.' },
+    { n: 10, name: 'Logo & Tagline Finale', t0: 51.0, t1: DURATION, vo: 'Krishi Mitra — Technology That Stands With Farmers!', screen: 'Krishi Mitra – Technology That Stands With Farmers.' },
   ];
 
   const RED = 'rgb(240,60,46)', GOLD = 'rgb(255,214,96)', GREEN = 'rgb(110,220,120)', SKY = 'rgb(130,195,230)', TEAL = 'rgb(90,210,190)';
@@ -1193,7 +1193,7 @@
     }
 
     // =========================================================================
-    // 00:16 - 00:20: Cinematic KrishiMitra Logo Introduction
+    // 00:16 - 00:20: Cinematic Krishi Mitra Logo Introduction
     // =========================================================================
     if (t >= SC.logoIntro - 0.1 && t < SC.featCam + 0.15) {
       const a = sm(SC.logoIntro, SC.logoIntro + 0.25, t) * (t < SC.featCam - 0.2 ? 1 : 1 - sm(SC.featCam - 0.2, SC.featCam, t));
@@ -1207,7 +1207,7 @@
           x: 640, y: lerp(-180, 320, cl(lp)), w: 640, h: 210, s: 1.06,
           rot: swing(t, 16.3, 0.05, 3, 7),
           lines: [
-            { text: 'KrishiMitra', size: 80, y: 16 },
+            { text: 'Krishi Mitra', size: 80, y: 16 },
             { text: 'YOUR SMART FARMING COMPANION', size: 24, y: 64, italic: true },
           ],
         });
@@ -1287,7 +1287,7 @@
         x: 780, y: lerp(940, 340, cl(phP)), s: 1.05, screenTint: TEAL,
         content: (cp, cg) => {
           cp.fillStyle = INK; cp.font = `italic 400 28px ${FF}`; cp.textAlign = 'center';
-          cp.fillText('KrishiMitra AI', 0, -110);
+          cp.fillText('Krishi Mitra AI', 0, -110);
           cp.beginPath(); cp.roundRect(-78, -82, 140, 44, 12); cp.fill();
           if (t > 31.8) {
             cp.beginPath(); cp.roundRect(-62, -20, 140, 92, 12); cp.fill();
@@ -1360,7 +1360,7 @@
     }
 
     // =========================================================================
-    // 00:51 - 00:55: Happy Farmer, KrishiMitra Logo & Tagline
+    // 00:51 - 00:55: Happy Farmer, Krishi Mitra Logo & Tagline
     // =========================================================================
     if (t >= SC.finale - 0.1) {
       const a = sm(SC.finale, SC.finale + 0.3, t);
@@ -1376,7 +1376,7 @@
           x: 840, y: lerp(-180, 235, cl(logoP)), w: 540, h: 185, s: 1.0,
           rot: swing(t, 51.3, 0.05, 3, 7),
           lines: [
-            { text: 'KrishiMitra', size: 66, y: 12 },
+            { text: 'Krishi Mitra', size: 66, y: 12 },
             { text: 'SMART FARMING COMPANION', size: 22, y: 54, italic: true },
           ],
         });
@@ -1392,7 +1392,7 @@
     end(ctx, st, t);
   }
 
-  // ---------- KrishiMitra Sound Score (00:00 - 00:55, synced to voiceover) ----------
+  // ---------- Krishi Mitra Sound Score (00:00 - 00:55, synced to voiceover) ----------
   function scoreSound(k0) {
     const from = window.SOUND_FROM || 0, live = (t) => t >= from - 0.001;
     const k = { ...k0, tone: (t, p) => live(t) && k0.tone(t, p), noise: (t, p) => live(t) && k0.noise(t, p) };
@@ -1425,7 +1425,7 @@
     for (let t = 12.7; t < 13.7; t += 0.22) tap(t, 400, 0.38, 0.5);
     gam(13.6, 'Eb4', 0.6, 0.3); gam(13.6, 'E4', 0.5, 0.3);
 
-    // 00:16-00:20: Cinematic KrishiMitra Logo Intro
+    // 00:16-00:20: Cinematic Krishi Mitra Logo Intro
     hide(SC.logoIntro, 0.65, 0.5);
     k.play('thud', 16.3, { f: 95, gain: 0.45 });
     gam(16.4, 'D4', 0.8, 0); gam(16.6, 'A4', 0.8, 0);
